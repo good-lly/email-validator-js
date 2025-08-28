@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+
+/**
+ * Simple build verification script
+ * This runs outside of Jest to verify the built library works correctly
+ */
+
+const path = require("path");
+const assert = require("assert");
+
+// Import the built library from dist
+const EmailValidator = require("../../dist/index.js");
+
+async function runTests() {
+  console.log("🔍 Verifying built library from /dist...\n");
+
+  try {
+    // Test 1: Check exports
+    console.log("✓ Test 1: Checking exports...");
+    assert(typeof EmailValidator.verifyEmail === "function", "verifyEmail should be exported");
+    assert(typeof EmailValidator.verifyEmailBatch === "function", "verifyEmailBatch should be exported");
+    assert(typeof EmailValidator.clearAllCaches === "function", "clearAllCaches should be exported");
+    console.log("  All required exports found!\n");
+
+    // Test 2: Basic email validation
+    console.log("✓ Test 2: Testing basic email validation...");
+    const validResult = await EmailValidator.verifyEmail({
+      emailAddress: "test@example.com",
+      verifyMx: false,
+      verifySmtp: false,
+    });
+    assert(validResult === true, "Valid email should return true");
+
+    const invalidResult = await EmailValidator.verifyEmail({
+      emailAddress: "not-an-email",
+      verifyMx: false,
+      verifySmtp: false,
+    });
+    assert(invalidResult === false, "Invalid email should return false");
+    console.log("  Basic validation works!\n");
+
+    // Test 3: Detailed validation
+    console.log("✓ Test 3: Testing detailed validation...");
+    const detailedResult = await EmailValidator.verifyEmail({
+      emailAddress: "user@gmail.com",
+      detailed: true,
+      checkFree: true,
+      checkDisposable: true,
+      verifyMx: false,
+    });
+    assert(detailedResult.valid === true, "Gmail should be valid");
+    assert(detailedResult.freeProvider === true, "Gmail should be detected as free provider");
+    assert(detailedResult.disposable === false, "Gmail should not be disposable");
+    assert(detailedResult.domain === "gmail.com", "Domain should be gmail.com");
+    console.log("  Detailed validation works!\n");
+
+    // Test 4: Batch validation
+    console.log("✓ Test 4: Testing batch validation...");
+    const batchResult = await EmailValidator.verifyEmailBatch({
+      emailAddresses: ["user1@example.com", "user2@test.org", "invalid-email", "user3@domain.net"],
+      verifyMx: false,
+      concurrency: 2,
+    });
+    assert(batchResult.summary.total === 4, "Should process 4 emails");
+    assert(batchResult.summary.valid === 3, "Should have 3 valid emails");
+    assert(batchResult.summary.invalid === 1, "Should have 1 invalid email");
+    assert(batchResult.results.size === 4, "Results map should have 4 entries");
+    console.log("  Batch validation works!\n");
+
+    // Test 5: Disposable email detection
+    console.log("✓ Test 5: Testing disposable email detection...");
+    const disposableResult = await EmailValidator.verifyEmail({
+      emailAddress: "test@yopmail.com",
+      detailed: true,
+      checkDisposable: true,
+    });
+    assert(disposableResult.disposable === true, "Yopmail should be detected as disposable");
+    console.log("  Disposable detection works!\n");
+
+    // Test 6: Cache functionality
+    console.log("✓ Test 6: Testing cache functionality...");
+    EmailValidator.clearAllCaches();
+
+    const firstCall = await EmailValidator.verifyEmail({
+      emailAddress: "cached@example.com",
+      verifyMx: false,
+    });
+    const secondCall = await EmailValidator.verifyEmail({
+      emailAddress: "cached@example.com",
+      verifyMx: false,
+    });
+    assert(firstCall === secondCall, "Cached results should be identical");
+
+    EmailValidator.clearAllCaches();
+    console.log("  Cache functionality works!\n");
+
+    // Test 7: MX record checking (optional - requires network)
+    if (process.env.TEST_NETWORK === "true") {
+      console.log("✓ Test 7: Testing MX record validation (network test)...");
+      const mxResult = await EmailValidator.verifyEmail({
+        emailAddress: "test@google.com",
+        verifyMx: true,
+        verifySmtp: false,
+        detailed: true,
+      });
+      assert(mxResult.mx.valid === true, "Google.com should have valid MX records");
+      assert(Array.isArray(mxResult.mx.records), "MX records should be an array");
+      assert(mxResult.mx.records.length > 0, "Google.com should have MX records");
+      console.log("  MX validation works!\n");
+    } else {
+      console.log("⚠ Test 7: Skipping network tests (set TEST_NETWORK=true to enable)\n");
+    }
+
+    console.log("✅ All tests passed! The built library is working correctly.\n");
+    console.log("📦 Build verification complete!");
+    process.exit(0);
+  } catch (error) {
+    console.error("\n❌ Test failed:", error.message);
+    console.error("\nStack trace:", error.stack);
+    process.exit(1);
+  }
+}
+
+// Run the tests
+console.log("📦 Email Validator Build Verification\n");
+console.log("Dist path:", path.resolve(__dirname, "../dist"));
+console.log("");
+
+runTests().catch((error) => {
+  console.error("Fatal error:", error);
+  process.exit(1);
+});

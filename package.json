@@ -25,6 +25,7 @@
     "type": "git",
     "url": "git+ssh://git@github.com/devmehq/email-validator-js.git"
   },
+  "type": "module",
   "license": "BSL 1.1",
   "author": "DEV.ME <support@dev.me> (https://dev.me)",
   "main": "dist/index.js",
@@ -33,7 +34,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "rm -rf dist && tsc -p .",
+    "build": "rm -rf dist && rollup -c",
+    "build:watch": "rollup -c --watch",
     "lint": "biome check",
     "lint:fix": "biome check --write",
     "format": "biome format --write",
@@ -41,7 +43,8 @@
     "prepare": "husky",
     "prepublishOnly": "yarn build",
     "test": "jest",
-    "test-ci": "jest"
+    "test-ci": "jest",
+    "test:e2e": "npm run build && jest --config jest.e2e.config.js"
   },
   "lint-staged": {
     "src/**/*.{ts,tsx,js,jsx}": "biome check --write",
@@ -55,14 +58,21 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.2.2",
+    "@rollup/plugin-commonjs": "^28.0.6",
+    "@rollup/plugin-node-resolve": "^16.0.1",
+    "@rollup/plugin-terser": "^0.4.4",
+    "@rollup/plugin-typescript": "^12.1.4",
     "@types/jest": "^30.0.0",
     "@types/node": "24.3.0",
     "@types/sinon": "17.0.4",
     "husky": "9.1.7",
     "jest": "^30.1.1",
     "lint-staged": "16.1.5",
+    "rollup": "^4.49.0",
+    "rollup-plugin-dts": "^6.2.3",
     "sinon": "21.0.0",
     "ts-jest": "^29.4.1",
+    "tslib": "^2.8.1",
     "typescript": "5.9.2"
   },
   "packageManager": "yarn@1.22.22+sha256.c17d3797fb9a9115bf375e31bfd30058cac6bc9c3b8807a3d8cb2094794b51ca",

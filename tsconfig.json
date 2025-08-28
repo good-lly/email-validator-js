@@ -1,9 +1,9 @@
 {
   "compilerOptions": {
     "outDir": "./dist",
-    "target": "es2019",
-    "module": "commonjs",
+    "module": "ESNext",
     "moduleResolution": "node",
+    "allowImportingTsExtensions": false,
     "allowJs": true,
     "checkJs": true,
     "strict": true,
@@ -15,25 +15,18 @@
     "esModuleInterop": true,
     "alwaysStrict": true,
     "noImplicitAny": true,
-    "sourceMap": false,
+    "sourceMap": true,
     "resolveJsonModule": true,
     "allowSyntheticDefaultImports": true,
-    "declarationDir": "./dist",
-    "declaration": true,
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "emitDeclarationOnly": false,
     "skipLibCheck": true,
     "baseUrl": ".",
-    "typeRoots": [
-      "./node_modules/@types",
-      "./src"
-    ],
-    "types": ["node", "jest"]
+    "typeRoots": ["./node_modules/@types", "./src"],
+    "types": ["node", "jest"],
   },
-  "include": [
-    "src",
-    "src/*.json"
-  ],
-  "exclude": [
-    "dist",
-    "node_modules"
-  ]
+  "include": ["src", "src/*.json"],
+  "exclude": ["dist", "node_modules"],
 }

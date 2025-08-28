@@ -1,0 +1,275 @@
+/**
+ * E2E Tests for @devmehq/email-validator-js
+ * These tests import from the built /dist directory to test the actual packaged library
+ */
+
+// Import from the built library, not from source
+// This will be mapped to /dist/index.js via jest config
+import { verifyEmail, verifyEmailBatch, clearAllCaches, type IVerifyEmailResult, type BatchVerificationResult, type DetailedVerificationResult } from "../../dist";
+
+// Alternative: You can also import directly from dist
+// import * as EmailValidator from '../../dist/index.js';
+
+describe("Email Validator E2E Tests", () => {
+  beforeEach(() => {
+    // Clean state for each test
+    clearAllCaches();
+  });
+
+  afterEach(() => {
+    clearAllCaches();
+  });
+
+  describe("Single Email Verification", () => {
+    it("should validate a correct email format", async () => {
+      const result = await verifyEmail({
+        emailAddress: "test@example.com",
+        verifyMx: false,
+        verifySmtp: false,
+        detailed: false,
+      });
+
+      expect(result).toBe(true);
+    });
+
+    it("should invalidate incorrect email format", async () => {
+      const result = await verifyEmail({
+        emailAddress: "not-an-email",
+        verifyMx: false,
+        verifySmtp: false,
+        detailed: false,
+      });
+
+      expect(result).toBe(false);
+    });
+
+    it("should return detailed results when requested", async () => {
+      const result = (await verifyEmail({
+        emailAddress: "user@gmail.com",
+        verifyMx: false,
+        verifySmtp: false,
+        detailed: true,
+        checkDisposable: true,
+        checkFree: true,
+      })) as IVerifyEmailResult;
+
+      expect(result).toHaveProperty("valid");
+      expect(result).toHaveProperty("format");
+      expect(result).toHaveProperty("domain");
+      expect(result).toHaveProperty("disposable");
+      expect(result).toHaveProperty("freeProvider");
+      expect(result).toHaveProperty("metadata");
+
+      expect(result.format.valid).toBe(true);
+      expect(result.domain).toBe("gmail.com");
+      expect(result.freeProvider).toBe(true);
+    });
+
+    it("should detect disposable email addresses", async () => {
+      const result = (await verifyEmail({
+        emailAddress: "test@yopmail.com",
+        detailed: true,
+        checkDisposable: true,
+      })) as IVerifyEmailResult;
+
+      expect(result.disposable).toBe(true);
+    });
+
+    it("should check MX records when enabled (real network test)", async () => {
+      // This makes a real DNS query
+      const result = (await verifyEmail({
+        emailAddress: "test@google.com",
+        verifyMx: true,
+        verifySmtp: false,
+        detailed: true,
+      })) as IVerifyEmailResult;
+
+      expect(result.valid).toBe(true);
+      expect(result.mx?.valid).toBe(true);
+      expect(result.mx?.records).toBeDefined();
+      expect(result.mx?.records?.length).toBeGreaterThan(0);
+    }, 10000);
+  });
+
+  describe("Batch Email Verification", () => {
+    it("should verify multiple emails in batch", async () => {
+      const emails = ["valid1@example.com", "valid2@test.org", "invalid-email", "another@example.net"];
+
+      const result = await verifyEmailBatch({
+        emailAddresses: emails,
+        verifyMx: false,
+        verifySmtp: false,
+        detailed: false,
+        concurrency: 2,
+      });
+
+      expect(result.summary.total).toBe(4);
+      expect(result.summary.valid).toBe(3);
+      expect(result.summary.invalid).toBe(1);
+      expect(result.results.size).toBe(4);
+
+      // Check individual results
+      expect(result.results.get("valid1@example.com")).toBe(true);
+      expect(result.results.get("invalid-email")).toBe(false);
+    });
+
+    it("should return detailed batch results", async () => {
+      const emails = ["user@gmail.com", "test@yopmail.com"];
+
+      const result = await verifyEmailBatch({
+        emailAddresses: emails,
+        detailed: true,
+        checkDisposable: true,
+        checkFree: true,
+        verifyMx: false,
+      });
+
+      const gmailResult = result.results.get("user@gmail.com") as DetailedVerificationResult;
+      expect(gmailResult.freeProvider).toBe(true);
+      expect(gmailResult.disposable).toBe(false);
+
+      const yopmailResult = result.results.get("test@yopmail.com") as DetailedVerificationResult;
+      expect(yopmailResult.disposable).toBe(true);
+    });
+
+    it("should respect concurrency limits", async () => {
+      const emails = Array.from({ length: 20 }, (_, i) => `user${i}@example.com`);
+
+      const startTime = Date.now();
+      const result = await verifyEmailBatch({
+        emailAddresses: emails,
+        concurrency: 5,
+        verifyMx: false,
+        verifySmtp: false,
+      });
+      const endTime = Date.now();
+
+      expect(result.summary.total).toBe(20);
+      expect(result.summary.processingTime).toBeDefined();
+      expect(endTime - startTime).toBeGreaterThan(0);
+    });
+  });
+
+  describe("Cache Functionality", () => {
+    it("should cache results and return them on subsequent calls", async () => {
+      const email = "cached@example.com";
+
+      // First call
+      const result1 = (await verifyEmail({
+        emailAddress: email,
+        verifyMx: false,
+        detailed: true,
+      })) as IVerifyEmailResult;
+
+      // Second call - should be from cache
+      const result2 = (await verifyEmail({
+        emailAddress: email,
+        verifyMx: false,
+        detailed: true,
+      })) as IVerifyEmailResult;
+
+      expect(result1.valid).toBe(result2.valid);
+      expect(result1.domain).toBe(result2.domain);
+    });
+
+    it("should clear cache when requested", async () => {
+      const email = "test@example.com";
+
+      // Initial verification
+      await verifyEmail({
+        emailAddress: email,
+        verifyMx: false,
+      });
+
+      // Clear cache
+      clearAllCaches();
+
+      // Verify again - should not be from cache
+      const result = await verifyEmail({
+        emailAddress: email,
+        verifyMx: false,
+      });
+
+      expect(result).toBe(true);
+    });
+  });
+
+  describe("Error Handling", () => {
+    it("should handle invalid inputs gracefully", async () => {
+      const testCases = ["", null, undefined, "@", "@domain.com", "user@", "user@@domain.com"];
+
+      for (const testCase of testCases) {
+        const result = await verifyEmail({
+          emailAddress: testCase as string,
+          verifyMx: false,
+          detailed: false,
+        });
+
+        expect(result).toBe(false);
+      }
+    });
+
+    it("should handle network timeouts", async () => {
+      const result = (await verifyEmail({
+        emailAddress: "test@example.com",
+        verifyMx: true,
+        verifySmtp: true,
+        timeout: 1, // 1ms timeout - should fail
+        detailed: true,
+      })) as IVerifyEmailResult;
+
+      // Should still return a result even if network operations timeout
+      expect(result).toBeDefined();
+      expect(result.valid).toBeDefined();
+    });
+  });
+
+  describe("Integration Scenarios", () => {
+    it("should work as a real consumer would use it", async () => {
+      // Simulate real-world usage
+      const emailsToValidate = ["john.doe@gmail.com", "admin@company.org", "noreply@10minutemail.com", "invalid.email", "test@test"];
+
+      const results = await Promise.all(
+        emailsToValidate.map((email) =>
+          verifyEmail({
+            emailAddress: email,
+            checkDisposable: true,
+            checkFree: true,
+            detailed: true,
+            verifyMx: false, // Set to true for real MX checking
+          }),
+        ),
+      );
+
+      // Check that we got results for all emails
+      expect(results.length).toBe(5);
+      results.forEach((result, index) => {
+        if (typeof result === "object") {
+          console.log(`Email: ${emailsToValidate[index]}`);
+          console.log("  Valid:", result.valid);
+          console.log("  Disposable:", result.disposable);
+          console.log("  Free Provider:", result.freeProvider);
+        }
+      });
+    });
+
+    it("should handle high-volume batch processing", async () => {
+      // Generate a large batch of emails
+      const emails = [...Array.from({ length: 50 }, (_, i) => `user${i}@gmail.com`), ...Array.from({ length: 30 }, (_, i) => `test${i}@yopmail.com`), ...Array.from({ length: 20 }, (_, i) => `invalid${i}`)];
+
+      const result = await verifyEmailBatch({
+        emailAddresses: emails,
+        concurrency: 10,
+        verifyMx: false,
+        checkDisposable: true,
+        checkFree: true,
+      });
+
+      expect(result.summary.total).toBe(100);
+      expect(result.summary.invalid).toBeGreaterThan(0);
+      expect(result.summary.processingTime).toBeDefined();
+
+      console.log("Batch processing summary:", result.summary);
+    });
+  });
+});

@@ -198,11 +198,11 @@ export async function verifyEmail(params: IVerifyEmailParams): Promise<IVerifyEm
     let domainPort = params.smtpPort;
     if (!domainPort) {
       const mxDomain = parse(mxRecords[0]);
-      if ('domain' in mxDomain && mxDomain.domain) {
+      if (mxDomain && 'domain' in mxDomain && mxDomain.domain) {
         domainPort = domainPorts[mxDomain.domain];
         log(`[verifyEmail] Found mxDomain ${mxDomain.domain} with port ${domainPort}`);
       }
-      if ('error' in mxDomain) {
+      if (mxDomain && 'error' in mxDomain) {
         log(`[verifyEmail] Failed to parse mxDomain ${mxDomain.error}`);
       }
     }
@@ -376,7 +376,7 @@ export async function verifyEmailDetailed(params: IVerifyEmailParams): Promise<D
           let domainPort = params.smtpPort;
           if (!domainPort) {
             const mxDomain = parse(mxRecords[0]);
-            if ('domain' in mxDomain && mxDomain.domain) {
+            if (mxDomain && 'domain' in mxDomain && mxDomain.domain) {
               domainPort = domainPorts[mxDomain.domain];
             }
           }
